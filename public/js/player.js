@@ -1,3 +1,8 @@
+// Kode player.js dari V4 sebelumnya sudah mencakup:
+// - Navigasi antar tiket (putih, kuning, hijau)
+// - Menampilkan hanya satu tiket dalam satu waktu
+// - Memperhatikan gameState.activeTicketColor untuk status & tombol klaim
+// - Logika klaim per tiket
 const socket = io();
 
 const playerId = localStorage.getItem('kim_player_id');
@@ -14,27 +19,20 @@ const ticketNavButtons = document.querySelectorAll('.nav-button');
 const ticketStatusInfo = document.getElementById('ticket-status-info');
 
 // --- State Klien ---
-let myTickets = []; // Simpan semua 3 tiket { id, rows, cols, allNumbers, color, wonRows, isComplete }
+let myTickets = [];
 let clientCalledNumbers = new Set();
 let currentWinCondition = '';
-let currentActiveTicketColor = ''; // Warna tiket yg aktif dari server
-let currentlyDisplayedColor = 'putih'; // Warna tiket yg sedang ditampilkan
+let currentActiveTicketColor = '';
+let currentlyDisplayedColor = 'putih';
 
 // --- Fungsi ---
-
-// Fungsi BARU: Merender SATU tiket ke area display
 function renderSingleTicket(ticket) {
     if (!ticket) {
         ticketDisplayArea.innerHTML = '<h3>Tiket tidak ditemukan</h3>';
         return;
     }
-
-    // Update class warna container utama
     ticketDisplayArea.className = `ticket-section ticket-${ticket.color}`;
-
-    let ticketHTML = `<h3>Tiket ${capitalizeFirstLetter(ticket.color)}</h3>`; // Judul dinamis
-
-    // Grid 3x2
+    let ticketHTML = `<h3>Tiket ${capitalizeFirstLetter(ticket.color)}</h3>`;
     ticketHTML += `<div class="ticket-grid-3x2">`;
     for (let colIndex = 0; colIndex < 3; colIndex++) {
         ticket.cols[colIndex].forEach(number => {
@@ -46,76 +44,59 @@ function renderSingleTicket(ticket) {
         });
     }
     ticketHTML += `</div>`;
-
-    // Tombol Klaim
     const isActive = ticket.color === currentActiveTicketColor;
-    const isAlreadyWon = ticket.wonRows.some(won => won) || ticket.isComplete; // Cek apakah sudah pernah menang di tiket ini
-
+    const isAlreadyWon = ticket.wonRows.some(won => won) || ticket.isComplete;
     ticketHTML += `<div class="prize-buttons">
         <button class="claim-button" data-ticket-id="${ticket.id}" ${!isActive || isAlreadyWon ? 'disabled' : ''}>
             ${isAlreadyWon ? 'Klaim Sukses' : (isActive ? 'Klaim Tiket Ini!' : 'Tiket Tidak Aktif')}
         </button>
       </div>`;
-
     ticketDisplayArea.innerHTML = ticketHTML;
-
-    // Tambah event listener lagi SETELAH render
     ticketDisplayArea.querySelectorAll('.number-cell').forEach(cell => {
         cell.addEventListener('click', handleNumberClick);
     });
-    ticketDisplayArea.querySelector('.claim-button').addEventListener('click', handleClaimClick);
-
-    // Update info status tiket
+    const claimButton = ticketDisplayArea.querySelector('.claim-button');
+    if (claimButton) { // Tambahkan pengecekan null
+        claimButton.addEventListener('click', handleClaimClick);
+    }
     updateTicketStatusInfo(ticket.color);
-
-    // Langsung cek kondisi menang untuk tiket yg baru dirender
     checkWinConditionOnTicket(ticket.id);
-
-    // Update style tombol klaim jika sudah sukses
     if(isAlreadyWon) {
         const btn = ticketDisplayArea.querySelector('.claim-button');
-        btn.style.backgroundColor = '#28a745';
+        if (btn) { // Tambahkan pengecekan null
+           btn.style.backgroundColor = '#28a745';
+        }
     }
 }
 
-// Handler untuk klik navigasi tiket
 function handleNavClick(e) {
     const targetColor = e.target.dataset.color;
-    if (targetColor === currentlyDisplayedColor) return; // Jangan render ulang jika sama
-
+    if (targetColor === currentlyDisplayedColor) return;
     currentlyDisplayedColor = targetColor;
-
-    // Update tampilan tombol navigasi
     ticketNavButtons.forEach(btn => {
         btn.classList.toggle('active', btn.dataset.color === targetColor);
     });
-
-    // Cari data tiket dan render
     const ticketToRender = myTickets.find(t => t.color === targetColor);
     renderSingleTicket(ticketToRender);
 }
 
-// Fungsi untuk menandai angka di tiket yang sedang TAMPIL
 function markNumberOnDisplayedTicket(number) {
     const displayedTicketId = ticketDisplayArea.querySelector('.claim-button')?.dataset.ticketId;
-    if (!displayedTicketId) return;
-
+    if (!displayedTicketId || !number) return; // Tambahkan pengecekan null untuk number
     const cell = ticketDisplayArea.querySelector(`.number-cell[data-number="${number}"][data-ticket-id="${displayedTicketId}"]`);
     if (cell) {
         cell.classList.add('marked');
-        // Cek kondisi menang setelah menandai
         checkWinConditionOnTicket(displayedTicketId);
     }
 }
 
-// Fungsi untuk update info status tiket (aktif/tidak)
 function updateTicketStatusInfo(displayedColor) {
     if (!currentActiveTicketColor) {
         ticketStatusInfo.textContent = '';
         return;
     }
     if (displayedColor === currentActiveTicketColor) {
-        ticketStatusInfo.textContent = `Tiket ${capitalizeFirstLetter(displayedColor)} ini AKTIF untuk ronde ini!`;
+        ticketStatusInfo.textContent = `Tiket ${capitalizeFirstLetter(displayedColor)} ini AKTIF!`;
         ticketStatusInfo.style.color = 'green';
     } else {
         ticketStatusInfo.textContent = `Tiket ${capitalizeFirstLetter(displayedColor)} ini TIDAK AKTIF. Beralih ke tiket ${capitalizeFirstLetter(currentActiveTicketColor)}.`;
@@ -123,120 +104,221 @@ function updateTicketStatusInfo(displayedColor) {
     }
 }
 
-function handleNumberClick(e) { /* ... (Logika sama, tapi panggil checkWinConditionOnTicket) ... */ }
-function checkWinConditionOnTicket(ticketId) { /* ... (Logika sama) ... */ }
-function handleClaimClick(e) { /* ... (Logika sama) ... */ }
-function updateGameStatusUI(status, message = '', winCondition = '', activeColor = '') { /* ... (Update activeTicketColorDisplay juga) ... */ }
-function capitalizeFirstLetter(string) { return string.charAt(0).toUpperCase() + string.slice(1); }
+function handleNumberClick(e) {
+  const cell = e.target;
+  const number = parseInt(cell.dataset.number);
+  const ticketId = cell.dataset.ticketId;
 
+  if (clientCalledNumbers.has(number)) {
+    cell.classList.add('marked');
+    checkWinConditionOnTicket(ticketId); // Panggil pengecekan kondisi
+  } else {
+    cell.classList.add('shake');
+    setTimeout(() => cell.classList.remove('shake'), 300);
+  }
+}
+
+function checkWinConditionOnTicket(ticketId) {
+    const ticket = myTickets.find(t => t.id === ticketId);
+    if (!ticket) return;
+
+    // Hanya periksa jika tiket ini sedang ditampilkan
+    const displayedTicketId = ticketDisplayArea.querySelector('.claim-button')?.dataset.ticketId;
+     if (ticket.id !== displayedTicketId) return; // Jangan update tombol yg tidak tampil
+
+    const claimButton = ticketDisplayArea.querySelector(`.claim-button[data-ticket-id="${ticketId}"]`);
+    if (!claimButton || claimButton.innerText === 'Klaim Sukses') return;
+
+    // Tombol hanya bisa aktif jika tiketnya adalah tiket aktif ronde ini
+    if (ticket.color !== currentActiveTicketColor) {
+        claimButton.disabled = true;
+        claimButton.innerText = 'Tiket Tidak Aktif';
+        return;
+    }
+
+    // Cek kondisi menang berdasarkan target
+    let canClaim = false;
+    let completedRowsCount = 0;
+    ticket.rows.forEach(row => {
+        if (row.every(num => clientCalledNumbers.has(num))) {
+            completedRowsCount++;
+        }
+    });
+    let isFullHouse = ticket.allNumbers.every(num => clientCalledNumbers.has(num));
+
+    if (currentWinCondition === '1_row' && completedRowsCount >= 1) {
+        canClaim = true;
+    } else if (currentWinCondition === '2_rows' && completedRowsCount >= 2) {
+        canClaim = true;
+    } else if (currentWinCondition === 'full_house' && isFullHouse) {
+        canClaim = true;
+    }
+
+    claimButton.disabled = !canClaim;
+    claimButton.innerText = 'Klaim Tiket Ini!'; // Reset teks jika belum menang tapi aktif
+}
+
+function handleClaimClick(e) {
+  const button = e.target;
+  const ticketId = button.dataset.ticketId;
+  socket.emit('CLAIM_WIN', ticketId);
+  button.disabled = true;
+  button.innerText = 'Memvalidasi...';
+}
+
+function updateGameStatusUI(status, message = '', winCondition = '', activeColor = '') {
+  statusBar.className = `status-${status}`;
+  let statusText = message;
+  currentWinCondition = winCondition;
+  currentActiveTicketColor = activeColor; // Simpan
+
+  const conditionText = winCondition ? winCondition.replace('_', ' ') : '?';
+  const activeColorText = activeColor ? capitalizeFirstLetter(activeColor) : '?';
+  winConditionDisplay.textContent = conditionText;
+  activeTicketColorDisplay.textContent = activeColorText; // Tampilkan tiket aktif
+
+  if (status === 'running') { statusText = 'Permainan Berlangsung...'; }
+  else if (status === 'paused') { statusText = 'Permainan Dijeda...'; }
+  else if (status === 'stopped') { /* Biarkan message */ }
+  else { statusText = 'Menunggu Admin...'; }
+
+  statusBar.firstChild.textContent = statusText + ' | Target: ';
+  updateTicketStatusInfo(currentlyDisplayedColor);
+}
+
+function capitalizeFirstLetter(string = '') { // Tambahkan default value
+    if (!string) return '';
+    return string.charAt(0).toUpperCase() + string.slice(1);
+}
 
 // --- Logika Utama Saat Halaman Dimuat ---
-if (!playerId || !playerName) { /* ... (Sama) ... */ }
+if (!playerId || !playerName) { window.location.href = '/'; }
 else {
   playerNameDisplay.innerText = playerName;
   socket.emit('GET_PLAYER_DATA', playerId);
-  // Tambahkan listener ke tombol navigasi
   ticketNavButtons.forEach(button => button.addEventListener('click', handleNavClick));
 }
 
 // --- Event Listener dari Server ---
-
 socket.on('PLAYER_DATA', (player) => {
-  myTickets = player.tickets; // Simpan semua tiket
-  // Render tiket default (putih) atau tiket aktif jika game sudah jalan
-  const initialTicket = myTickets.find(t => t.color === (currentActiveTicketColor || 'putih'));
+  myTickets = player.tickets;
+  // Coba render tiket aktif dulu jika ada, kalau tidak baru putih
+  const initialTicketColor = currentActiveTicketColor || 'putih';
+  const initialTicket = myTickets.find(t => t.color === initialTicketColor) || myTickets.find(t=>t.color === 'putih');
   currentlyDisplayedColor = initialTicket?.color || 'putih';
   ticketNavButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.color === currentlyDisplayedColor));
-  renderSingleTicket(initialTicket);
-
-  // Minta state game lagi untuk memastikan sinkron
-  socket.emit('GET_GAME_STATE');
+  renderSingleTicket(initialTicket); // Render tiket awal
+  socket.emit('GET_GAME_STATE'); // Minta state setelah tiket siap
 });
 
 socket.on('GAME_STATE_UPDATE', (gameState) => {
   clientCalledNumbers = new Set(gameState.calledNumbers);
   lastNumberDisplay.innerText = gameState.lastNumber || '-';
-  currentActiveTicketColor = gameState.activeTicketColor; // Simpan warna aktif
+  const oldActiveColor = currentActiveTicketColor;
+  currentActiveTicketColor = gameState.activeTicketColor;
   updateGameStatusUI(gameState.status, '', gameState.winCondition, gameState.activeTicketColor);
 
-  // Update tanda di tiket yg sedang ditampilkan SAJA
-  markNumberOnDisplayedTicket(gameState.lastNumber); // Tandai angka terakhir jika ada di tiket ini
+  // Jika warna aktif berubah, update info tiket yg TAMPIL
+  if (oldActiveColor !== currentActiveTicketColor) {
+      updateTicketStatusInfo(currentlyDisplayedColor);
+  }
+
+  // Update tanda di tiket yg sedang ditampilkan
+  markNumberOnDisplayedTicket(gameState.lastNumber); // Cukup tandai angka terakhir
   // Check win condition lagi untuk tiket yg tampil
   const displayedTicketId = ticketDisplayArea.querySelector('.claim-button')?.dataset.ticketId;
    if(displayedTicketId) checkWinConditionOnTicket(displayedTicketId);
-
-   // Update status info & tombol klaim berdasarkan tiket aktif
-   updateTicketStatusInfo(currentlyDisplayedColor);
-   const claimButton = ticketDisplayArea.querySelector('.claim-button');
-   if(claimButton && claimButton.innerText !== 'Klaim Sukses'){
-       claimButton.disabled = currentlyDisplayedColor !== currentActiveTicketColor;
-       if (!claimButton.disabled) { // Jika aktif, re-check kondisi menang
-            checkWinConditionOnTicket(claimButton.dataset.ticketId);
-       } else {
-            claimButton.innerText = 'Tiket Tidak Aktif';
-       }
-   }
 });
 
 socket.on('NEW_NUMBER', (number) => {
   clientCalledNumbers.add(number);
   lastNumberDisplay.innerText = number;
-  // Tandai angka HANYA jika sedang ditampilkan
-  markNumberOnDisplayedTicket(number);
+  markNumberOnDisplayedTicket(number); // Tandai hanya jika TAMPIL
 });
 
-socket.on('CLAIM_APPROVED', (winData) => { /* ... (Sama, tapi pastikan tombol di tiket yg TAMPIL diupdate) ... */ });
-socket.on('CLAIM_DENIED', (message) => { /* ... (Sama, tapi pastikan tombol di tiket yg TAMPIL diupdate) ... */ });
+socket.on('CLAIM_APPROVED', (winData) => {
+    alert(`SELAMAT! Klaim Anda untuk ${winData.description} DISAHKAN!`);
+    // Cari tiket yg menang di data kita
+    const wonTicket = myTickets.find(t => t.id === winData.ticketId);
+    if(wonTicket){
+        // Update status menang internal
+        if(winData.description.startsWith('Baris')){
+            const rowIndex = parseInt(winData.description.split(' ')[1]) - 1;
+            wonTicket.wonRows[rowIndex] = true;
+        } else if(winData.description === 'Full House'){
+            wonTicket.isComplete = true;
+        } else if (winData.description === '2 Baris'){
+             // Cari 2 baris yg baru komplit dan tandai (logika kompleks, bisa disederhanakan)
+             let markedCount = 0;
+             for(let i=0; i < wonTicket.rows.length && markedCount < 2; i++){
+                 if(!wonTicket.wonRows[i] && wonTicket.rows[i].every(num => clientCalledNumbers.has(num))){
+                     wonTicket.wonRows[i] = true;
+                     markedCount++;
+                 }
+             }
+        }
+    }
+    // Jika tiket yang menang sedang ditampilkan, update tombolnya
+    const displayedTicketId = ticketDisplayArea.querySelector('.claim-button')?.dataset.ticketId;
+    if (winData.ticketId === displayedTicketId) {
+        const button = ticketDisplayArea.querySelector('.claim-button');
+        if (button) {
+            button.innerText = 'Klaim Sukses';
+            button.style.backgroundColor = '#28a745';
+            button.disabled = true;
+        }
+    }
+});
+
+socket.on('CLAIM_DENIED', (message) => {
+  alert(message);
+  // Cari tombol di tiket yg TAMPIL dan sedang 'memvalidasi'
+  const displayedTicketId = ticketDisplayArea.querySelector('.claim-button')?.dataset.ticketId;
+  const validatingButton = ticketDisplayArea.querySelector(`.claim-button[data-ticket-id="${displayedTicketId}"]:disabled:not([style*="background-color"])`);
+  if (validatingButton) {
+    validatingButton.disabled = false; // Aktifkan lagi
+    validatingButton.innerText = 'Klaim Tiket Ini!';
+    // Re-check kondisinya
+    checkWinConditionOnTicket(validatingButton.dataset.ticketId);
+  }
+});
+
 socket.on('ERROR_REDIRECT', (message) => { /* ... (Sama) ... */ });
 
 socket.on('GAME_START', (data) => {
-  currentActiveTicketColor = data.activeTicketColor;
+  currentActiveTicketColor = data.activeTicketColor; // Update warna aktif
   updateGameStatusUI('running', 'Permainan dimulai!', data.winCondition, data.activeTicketColor);
   clientCalledNumbers.clear();
 
-  // Reset tampilan SEMUA tiket (hapus .marked) & tombol (termasuk yg tidak tampil)
-  myTickets.forEach(t => {
+  // Reset status menang internal SEMUA tiket
+   myTickets.forEach(t => {
       t.wonRows = [false,false];
       t.isComplete = false;
   });
-  // Render ulang tiket yang sedang tampil (atau tiket aktif) untuk reset visual
+  // Render ulang tiket yang sedang tampil (atau tiket aktif baru) untuk reset visual
   const ticketToRender = myTickets.find(t => t.color === currentlyDisplayedColor) || myTickets.find(t => t.color === currentActiveTicketColor);
-  renderSingleTicket(ticketToRender);
-
+  if (ticketToRender) { // Pastikan tiket ada
+    currentlyDisplayedColor = ticketToRender.color; // Update warna yg tampil jika perlu
+    renderSingleTicket(ticketToRender);
+  } else if (myTickets.length > 0) { // Jika tidak ketemu tiket aktif/default, render yg pertama
+     currentlyDisplayedColor = myTickets[0].color;
+     renderSingleTicket(myTickets[0]);
+  } else {
+      ticketDisplayArea.innerHTML = '<h3>Tidak ada tiket</h3>'; // Handle jika tiket kosong
+  }
   // Pastikan tombol navigasi sesuai
-   ticketNavButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.color === currentlyDisplayedColor));
+  ticketNavButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.color === currentlyDisplayedColor));
 });
 
-socket.on('GAME_STOP', (data) => { /* ... (Sama, disable tombol klaim yg TAMPIL) ... */ });
-socket.on('GAME_PAUSE_TOGGLE', (isPaused) => { /* ... (Sama, tombol klaim tidak disable) ... */ });
+socket.on('GAME_STOP', (data) => {
+    updateGameStatusUI('stopped', data.message);
+    const claimButton = ticketDisplayArea.querySelector('.claim-button');
+    if (claimButton) claimButton.disabled = true;
+});
 
-// Helper untuk update status UI
-function updateGameStatusUI(status, message = '', winCondition = '', activeColor = '') {
-  statusBar.className = `status-${status}`;
-  let statusText = message;
-  currentWinCondition = winCondition;
-  currentActiveTicketColor = activeColor; // Simpan warna aktif
-
-  const conditionText = winCondition ? winCondition.replace('_', ' ') : '?';
-  const activeColorText = activeColor ? capitalizeFirstLetter(activeColor) : '?';
-  winConditionDisplay.textContent = conditionText;
-  activeTicketColorDisplay.textContent = activeColorText;
-
-  if (status === 'running') {
-      statusText = 'Permainan Berlangsung...';
-  } else if (status === 'paused') {
-       statusText = 'Permainan Dijeda...';
-  } else if (status === 'stopped') {
-      // Biarkan message dari server
-  } else {
-       statusText = 'Menunggu Admin...';
-  }
-  // Set textContent utama status bar
-  statusBar.firstChild.textContent = statusText + ' | Target: '; // Update bagian teks saja
-
-  // Update info status tiket yang sedang tampil
-  updateTicketStatusInfo(currentlyDisplayedColor);
-}
-
-// ... (sisa fungsi helper: handleClaimClick, checkWinConditionOnTicket, dll)
-// Pastikan checkWinConditionOnTicket mengupdate tombol klaim yg benar di area display
+socket.on('GAME_PAUSE_TOGGLE', (isPaused) => {
+    updateGameStatusUI(isPaused ? 'paused' : 'running', '', currentWinCondition, currentActiveTicketColor);
+    // Tombol klaim tidak perlu diubah saat pause/resume, checkWinConditionOnTicket akan mengaturnya
+    const displayedTicketId = ticketDisplayArea.querySelector('.claim-button')?.dataset.ticketId;
+    if(displayedTicketId) checkWinConditionOnTicket(displayedTicketId);
+});

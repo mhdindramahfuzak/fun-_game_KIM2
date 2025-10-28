@@ -3,16 +3,20 @@ const socket = io();
 const numberDisplay = document.getElementById('monitor-number');
 const numberContainer = document.getElementById('monitor-number-container');
 
-function setMonitorText(text, isWaiting = false) {
+// Fungsi untuk mengatur teks dan ukuran font
+function setMonitorText(text, isWaitingOrPaused = false) {
     numberDisplay.textContent = text;
-    if (isWaiting) {
-        numberDisplay.style.fontSize = '10vw'; // Ukuran lebih kecil saat menunggu
-        numberDisplay.style.opacity = '0.7';
+    // Gunakan class untuk mengatur style, lebih fleksibel
+    if (isWaitingOrPaused) {
+        numberDisplay.classList.add('waiting');
+        numberDisplay.classList.remove('active-number');
     } else {
-        numberDisplay.style.fontSize = '40vw'; // Ukuran normal saat angka muncul
-         numberDisplay.style.opacity = '1';
+        numberDisplay.classList.remove('waiting');
+        numberDisplay.classList.add('active-number');
     }
 }
+
+let lastGameState = { lastNumber: null };
 
 socket.on('connect', () => {
     setMonitorText('Terhubung...', true);
@@ -20,20 +24,21 @@ socket.on('connect', () => {
 });
 
 socket.on('GAME_STATE_UPDATE', (gameState) => {
+    lastGameState = gameState; // Simpan state terbaru
     if (gameState.status === 'idle' || gameState.status === 'stopped') {
-        setMonitorText('Menunggu Game Dimulai...', true);
+        setMonitorText('Menunggu Game...', true);
         numberContainer.classList.remove('animate');
     } else if (gameState.status === 'paused') {
-        setMonitorText('DIJEDA', true); // Tampilkan DIJEDA lebih kecil juga
+        setMonitorText('DIJEDA', true);
         numberContainer.classList.remove('animate');
-    } else {
-        // Jika running, tampilkan angka terakhir atau 'Mulai!' dengan font besar
-        setMonitorText(gameState.lastNumber || 'Mulai!');
+    } else { // running
+        // Tampilkan angka terakhir jika ada, atau 'Mulai!' jika baru mulai
+        setMonitorText(gameState.lastNumber || 'Mulai!', !gameState.lastNumber); // 'Mulai!' dianggap waiting
     }
 });
 
 socket.on('NEW_NUMBER', (number) => {
-    setMonitorText(number); // Set font besar
+    setMonitorText(number); // Tampilkan angka baru (otomatis besar)
     numberContainer.classList.add('animate');
     setTimeout(() => {
         numberContainer.classList.remove('animate');
@@ -41,21 +46,17 @@ socket.on('NEW_NUMBER', (number) => {
 });
 
 socket.on('GAME_START', () => {
-    setMonitorText('Mulai!');
+    setMonitorText('Mulai!', true); // Mulai! juga kecil dulu
     numberContainer.classList.remove('animate');
 });
 
 socket.on('GAME_STOP', (data) => {
-    setMonitorText('SELESAI!', true); // Selesai juga kecil
+    setMonitorText('SELESAI!', true);
     numberContainer.classList.remove('animate');
-    // alert(data.message); // Mungkin tidak perlu alert di monitor
 });
 
 socket.on('GAME_PAUSE_TOGGLE', (isPaused) => {
-    setMonitorText(isPaused ? 'DIJEDA' : (gameState.lastNumber || '-'), isPaused); // Tampilkan DIJEDA kecil, atau angka terakhir besar
+    // Saat lanjut, tampilkan lagi angka terakhir yg tersimpan (besar)
+    setMonitorText(isPaused ? 'DIJEDA' : (lastGameState.lastNumber || '-'), isPaused);
      numberContainer.classList.remove('animate');
 });
-
-// Ambil gameState global sederhana untuk referensi saat pause toggle
-let gameState = { lastNumber: null };
-socket.on('GAME_STATE_UPDATE', (newState) => { gameState = newState; });

@@ -26,12 +26,14 @@
        </select>
        <label for="max-winners">Maks Pemenang:</label>
        <input type="number" id="max-winners" value="10" min="1">
-       <label for="active-ticket">Tiket Aktif:</label> <select id="active-ticket">
+       <label for="active-ticket">Tiket Aktif:</label>
+       <select id="active-ticket">
            <option value="putih" selected>Putih</option>
            <option value="kuning">Kuning</option>
            <option value="hijau">Hijau</option>
        </select>
-        <label for="call-interval">Interval (detik):</label> <input type="number" id="call-interval" value="6" min="2">
+       <label for="call-interval">Interval (detik):</label>
+       <input type="number" id="call-interval" value="6" min="2">
     </div>
 
     <div class="admin-controls">
@@ -39,7 +41,7 @@
       <button id="admin-pause-button" disabled>PAUSE / LANJUTKAN</button>
       <button id="admin-stop-button" disabled>HENTIKAN PERMAINAN</button>
     </div>
-    <div id="admin-status">Status: IDLE</div> <div class="admin-columns">
+    <div class="admin-columns">
         <div class="admin-col info-col">
              <div class="game-info-box">
                  <div class="title">INFO PERMAINAN</div>
@@ -51,7 +53,8 @@
              </div>
              <div class="winner-list-box">
                  <div class="title">DAFTAR PEMENANG</div>
-                 <ul id="winners-log"></ul> </div>
+                 <ul id="winners-log"></ul>
+             </div>
         </div>
         <div class="admin-col number-grid-col">
           <h3>Status Panggilan Angka</h3>

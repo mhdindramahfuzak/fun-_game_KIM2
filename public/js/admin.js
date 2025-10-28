@@ -9,13 +9,12 @@ const passwordInput = document.getElementById('admin-password');
 const startButton = document.getElementById('admin-start-button');
 const stopButton = document.getElementById('admin-stop-button');
 const pauseButton = document.getElementById('admin-pause-button');
-const adminStatus = document.getElementById('admin-status'); // Teks status utama
-const winnersLog = document.getElementById('winners-log'); // Log pemenang (UL)
+const winnersLog = document.getElementById('winners-log'); // UL
 const numberGrid = document.getElementById('admin-number-grid');
 const winConditionSelect = document.getElementById('win-condition');
 const maxWinnersInput = document.getElementById('max-winners');
-const activeTicketSelect = document.getElementById('active-ticket'); // Select tiket aktif
-const callIntervalInput = document.getElementById('call-interval'); // Input interval
+const activeTicketSelect = document.getElementById('active-ticket');
+const callIntervalInput = document.getElementById('call-interval');
 
 // DOM untuk Info Box
 const infoStatus = document.getElementById('info-status');
@@ -34,7 +33,7 @@ function createNumberGrid() {
         button.classList.add('number-button');
         button.dataset.number = i;
         button.textContent = i;
-        // HAPUS event listener handleNumberCallClick
+        button.disabled = true; // Semua disable by default
         numberGrid.appendChild(button);
     }
 }
@@ -44,15 +43,14 @@ function createNumberGrid() {
 function updateDashboard(gameState) {
   currentGameStatus = gameState.status;
 
-  // Update Teks Status Utama & Tombol Kontrol
-  let statusText = `Status: ${gameState.status.toUpperCase()}`;
+  // Update Tombol Kontrol Utama
+  let statusTextDisplay = `Status: ${gameState.status.toUpperCase()}`;
    if (gameState.status === 'paused') {
-      statusText = 'Status: DIJEDA';
+      statusTextDisplay = 'Status: DIJEDA';
       pauseButton.textContent = 'LANJUTKAN';
   } else {
       pauseButton.textContent = 'PAUSE';
   }
-  adminStatus.innerText = statusText; // Status utama
 
   if (gameState.status === 'running' || gameState.status === 'paused') {
     startButton.disabled = true;
@@ -60,8 +58,8 @@ function updateDashboard(gameState) {
     pauseButton.disabled = false;
     winConditionSelect.disabled = true;
     maxWinnersInput.disabled = true;
-    activeTicketSelect.disabled = true; // Disable pilihan tiket
-    callIntervalInput.disabled = true; // Disable pilihan interval
+    activeTicketSelect.disabled = true;
+    callIntervalInput.disabled = true;
   } else {
     startButton.disabled = false;
     stopButton.disabled = true;
@@ -69,25 +67,25 @@ function updateDashboard(gameState) {
     pauseButton.textContent = 'PAUSE / LANJUTKAN';
     winConditionSelect.disabled = false;
     maxWinnersInput.disabled = false;
-    activeTicketSelect.disabled = false; // Enable pilihan tiket
-    callIntervalInput.disabled = false; // Enable pilihan interval
+    activeTicketSelect.disabled = false;
+    callIntervalInput.disabled = false;
   }
 
-  // Update Grid Angka (Jadi Hijau jika dipanggil, disable SEMUA)
+  // Update Grid Angka Penanda (Jadi Hijau jika dipanggil)
   document.querySelectorAll('.number-button').forEach(button => {
       const num = parseInt(button.dataset.number);
-      button.disabled = true; // Semua disable, hanya penanda
+      // Warna diatur berdasarkan apakah ada di calledNumbers
       if (gameState.calledNumbers.has(num)) {
-          button.classList.add('called-green'); // Tambah class hijau
-          button.classList.remove('called'); // Hapus class abu-abu jika ada
+          button.classList.add('called-green');
       } else {
           button.classList.remove('called-green');
-          button.classList.remove('called');
       }
+      // Semua tombol di grid ini selalu disable
+      button.disabled = true;
   });
 
-   // Update Info Box
-   infoStatus.textContent = `Status: ${statusText.split(': ')[1]}`; // Ambil status dari teks utama
+   // Update Info Box di Admin
+   infoStatus.textContent = statusTextDisplay; // Tampilkan status di box info
    infoTarget.textContent = `Target: ${gameState.winCondition.replace('_', ' ')}`;
    infoActiveTicket.textContent = `Tiket Aktif: ${capitalizeFirstLetter(gameState.activeTicketColor)}`;
    infoInterval.textContent = `Interval: ${gameState.callIntervalDuration / 1000} detik`;
@@ -95,45 +93,44 @@ function updateDashboard(gameState) {
 
   // Update Log Pemenang (UL)
   winnersLog.innerHTML = gameState.winners
-    .map(win => `<li>[${win.time}] <strong>${win.name}</strong> menang ${win.description} (Tiket: ${win.ticketId.slice(-4)})</li>`) // Tampilkan ID tiket juga
+    .map(win => `<li>[${win.time}] <strong>${win.name}</strong> menang ${win.description}</li>`)
     .reverse()
     .join('');
 }
 
 // --- Event Listener Tombol Admin ---
-loginButton.addEventListener('click', () => { /* ... (Sama) ... */ });
+loginButton.addEventListener('click', () => { socket.emit('ADMIN_LOGIN', passwordInput.value); });
 
 startButton.addEventListener('click', () => {
   const settings = {
       winCondition: winConditionSelect.value,
       maxWinners: parseInt(maxWinnersInput.value) || 10,
-      activeTicketColor: activeTicketSelect.value, // Ambil warna tiket aktif
+      activeTicketColor: activeTicketSelect.value, // Ambil warna tiket
       callIntervalSeconds: parseInt(callIntervalInput.value) || 6 // Ambil interval
   };
-  if (settings.maxWinners < 1) { /* ... (Sama) ... */ }
-  if (settings.callIntervalSeconds < 2) {
-      alert('Interval pemanggilan minimal 2 detik.');
-      return;
-  }
+  if (settings.maxWinners < 1) { alert('Maksimal pemenang minimal 1.'); return; }
+  if (settings.callIntervalSeconds < 2) { alert('Interval minimal 2 detik.'); return; }
 
   if (confirm(`Mulai permainan?\nTarget: ${settings.winCondition.replace('_',' ')}\nMaks Pemenang: ${settings.maxWinners}\nTiket Aktif: ${settings.activeTicketColor}\nInterval: ${settings.callIntervalSeconds} detik`)) {
     socket.emit('ADMIN_START_GAME', settings);
   }
 });
 
-stopButton.addEventListener('click', () => { /* ... (Sama) ... */ });
-pauseButton.addEventListener('click', () => {
-    socket.emit('TOGGLE_PAUSE_REQUEST'); // Kirim request generik
-});
+stopButton.addEventListener('click', () => { if (confirm('Yakin ingin MENGHENTIKAN permainan?')) { socket.emit('ADMIN_STOP_GAME'); } });
+pauseButton.addEventListener('click', () => { socket.emit('TOGGLE_PAUSE_REQUEST'); }); // Kirim request
 
 // --- Event Listener Server ---
-socket.on('ADMIN_AUTHORIZED', () => { /* ... (Sama, panggil createNumberGrid) ... */ });
-socket.on('ADMIN_DENIED', () => { /* ... (Sama) ... */ });
+socket.on('ADMIN_AUTHORIZED', () => {
+  loginContainer.style.display = 'none';
+  dashboard.style.display = 'block';
+  createNumberGrid(); // Buat grid saat login
+  socket.emit('GET_GAME_STATE'); // Minta state awal
+});
+socket.on('ADMIN_DENIED', () => { alert('Password salah!'); });
 socket.on('GAME_STATE_UPDATE', (gameState) => { updateDashboard(gameState); });
-// Tidak perlu listener spesifik untuk NEW_NUMBER atau WINNER_ANNOUNCEMENT lagi
+// Listener spesifik tidak diperlukan lagi, GAME_STATE_UPDATE sudah cukup
 
-// Helper
-function capitalizeFirstLetter(string) { return string.charAt(0).toUpperCase() + string.slice(1); }
-
-// --- Inisialisasi ---
-// Grid dibuat setelah login
+function capitalizeFirstLetter(string = '') { // Tambahkan default
+    if (!string) return '';
+    return string.charAt(0).toUpperCase() + string.slice(1);
+}

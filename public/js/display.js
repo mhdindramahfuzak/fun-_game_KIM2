@@ -5,15 +5,30 @@ const numberBoard = document.getElementById('number-board');
 const winnerToast = document.getElementById('winner-toast');
 const pauseButton = document.getElementById('display-pause-button'); // Tombol pause
 
-function initBoard() { /* ... (Sama) ... */ }
-function markNumberOnBoard(number) { /* ... (Sama) ... */ }
-function showWinnerToast(winData) { /* ... (Sama) ... */ }
+function initBoard() {
+  let boardHTML = '';
+  for (let i = 1; i <= 90; i++) {
+    boardHTML += `<div class="board-cell" id="board-cell-${i}">${i}</div>`;
+  }
+  numberBoard.innerHTML = boardHTML;
+}
 
-// Hapus updateGameInfo
+function markNumberOnBoard(number) {
+  const cell = document.getElementById(`board-cell-${number}`);
+  if (cell) {
+    cell.classList.add('called');
+  }
+}
+
+function showWinnerToast(winData) {
+  winnerToast.innerHTML = `SELAMAT!<br><strong>${winData.name}</strong><br>Menang ${winData.description}!`;
+  winnerToast.classList.add('show');
+  setTimeout(() => winnerToast.classList.remove('show'), 5000);
+}
 
 // --- Event Listener Tombol ---
 pauseButton.addEventListener('click', () => {
-    socket.emit('TOGGLE_PAUSE_REQUEST'); // Kirim request pause/resume ke server
+    socket.emit('TOGGLE_PAUSE_REQUEST'); // Kirim request pause/resume
 });
 
 // --- Event Listener Server ---
@@ -27,8 +42,8 @@ socket.on('GAME_STATE_UPDATE', (gameState) => {
   pauseButton.disabled = (gameState.status !== 'running' && gameState.status !== 'paused');
   pauseButton.textContent = gameState.status === 'paused' ? 'LANJUTKAN' : 'PAUSE';
 
-  initBoard();
-  gameState.calledNumbers.forEach(markNumberOnBoard);
+  initBoard(); // Reset papan
+  gameState.calledNumbers.forEach(markNumberOnBoard); // Tandai semua
 });
 
 socket.on('NEW_NUMBER', (number) => {
@@ -38,7 +53,6 @@ socket.on('NEW_NUMBER', (number) => {
 
 socket.on('WINNER_ANNOUNCEMENT', (winData) => {
   showWinnerToast(winData);
-  // Tidak perlu update list/count di sini lagi
 });
 
 socket.on('GAME_START', (data) => {
