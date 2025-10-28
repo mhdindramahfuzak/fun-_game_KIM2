@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tiket Saya - Game KIM</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="game-page">
+  <header class="game-header">
+    <h1>Game KIM</h1>
+    <div class="player-info">
+      Pemain: <strong id="player-name">...</strong>
+    </div>
+    <div class="call-display-mini">
+      Angka Terakhir: <span id="last-number">-</span>
+    </div>
+  </header>
+
+  <div id="status-bar" class="status-idle">
+    Memuat data... Target: <span id="win-condition-display">?</span> | Tiket Aktif: <span id="active-ticket-color">?</span>
+  </div>
+
+  <div class="ticket-nav">
+      <button data-color="putih" class="nav-button active">Tiket Putih</button>
+      <button data-color="kuning" class="nav-button">Tiket Kuning</button>
+      <button data-color="hijau" class="nav-button">Tiket Hijau</button>
+  </div>
+
+  <p id="ticket-status-info" style="text-align: center; font-weight: bold; margin-top: 10px;"> </p>
+
+  <main id="ticket-display-area" class="ticket-section">
+      <h3>Memuat Tiket...</h3>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/player.js"></script>
+</body>
+</html>
